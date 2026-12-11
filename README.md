@@ -1,6 +1,6 @@
 # Speak No Blocks
 
-This is a Fabric mod I cooked up in a span of a few days
+This is a Fabric mod for Minecraft 26.3.
 
 I originally saw this concept on a few YouTube videos, but none of them had any way to install them, so I made this!
 
@@ -14,9 +14,9 @@ Grab the latest `.jar` from [Releases](https://github.com/yorunoken/speak-no-blo
 
 ### Requirements
 
-I coded this to work for 1.21.2 because I have no idea how to do versioning
+This release targets Minecraft 26.3.
 
-You just need `Fabric API` and `Mod Menu` as dependencies (mod menu is for downloading the local AI model)
+You need `Fabric API` and `Mod Menu`. Mod Menu provides the settings screen used to download the local English and Dutch speech models.
 
 ### Setup Guide
 This mod must be installed on **both the Client and the Server**.
@@ -24,20 +24,22 @@ This mod must be installed on **both the Client and the Server**.
 1. **Install the Mod**: 
    - Drop the `.jar` into the `mods` folder on both Client and Server.
    
-2. **Install the AI Model (Client Only)**:
-   > **Critical Step:** The mod will not work without the voice recognition model (approx. 1.8 GB).
+2. **Install the English and Dutch AI Models (Client Only)**:
+   > **Critical Step:** The mod will not recognize voice commands until both models are installed (about 79 MB combined).
    
    - Launch Minecraft and go to the main menu.
    - Click the **Mods** button.
    - Find **Speak No Blocks** in the list.
    - Click the **Config** (or Settings) button.
-   - Click **"Download Model"** and wait for the 1.8GB download to finish.
+   - Click **"Download English + Dutch Models"** and wait for both downloads to finish. Both small models use roughly 600 MB of memory while recognition is running.
    
 3. **Join Server**: Once the download is complete, join the server and start speaking!
 
+When upgrading from the English release, download both models once. The upgrade adds Dutch default triggers to your existing config while preserving custom commands. The old English model folder (`vosk-model`) is left untouched.
+
 ## Configuration
 
-The config file is located at `config/speak-no-blocks.json`.
+The config file is located at `config/speak-no-blocks.jsonc`.
 
 ```json
 {
@@ -47,15 +49,16 @@ The config file is located at `config/speak-no-blocks.json`.
 
 ```
 
-`radius` is used to determine how far away blocks will break from players.
-`voiceCommands` is used to determine what blocks will break when players say what word.
+`radius` sets the block-search distance around affected players. `voiceCommands` maps spoken words to blocks.
+
+Use the Speak No Blocks settings in Mod Menu to change the block radius, whether a voice command affects all players or only the speaker, and whether matching inventory items are cleared. When “Affect all players” is off, only the player who spoke is affected. On an e4mc world, configure these settings on the host.
 
 ## Usage
 
 1. Ensure your microphone is set as the default input device in your OS.
 2. Join the server.
-3. Speak the name of a block ("wood" destroys all types of wood for example).
-4. Valid blocks within the radius will be destroyed.
+3. Speak a Dutch or English block name ("hout" or "wood" destroys all types of wood; "coal ore" or "steenkoolerts" targets only coal ore).
+4. Valid blocks within the radius of every online player are destroyed, and matching items are removed from every online player's inventory and offhand. Equipped armor is preserved.
 
 ## Developer Info
 

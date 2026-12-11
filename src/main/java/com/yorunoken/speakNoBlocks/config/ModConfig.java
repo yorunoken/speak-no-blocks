@@ -11,14 +11,18 @@ import java.util.*;
 
 public class ModConfig {
     public int radius = 16;
+    public boolean affectAllPlayers = true;
+    public boolean clearInventory = true;
 
     public List<VoiceEntry> voiceCommands = new ArrayList<>();
 
     private transient Map<String, List<String>> commandCache = null;
+    private int defaultsVersion;
 
     private static ModConfig INSTANCE;
     private static final File CONFIG_FILE = FabricLoader.getInstance().getConfigDir().resolve("speak-no-blocks.jsonc").toFile();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().setLenient().create();
+    private static final int VOICE_DEFAULTS_VERSION = 3;
 
     public static class VoiceEntry {
         public List<String> triggers;
@@ -44,6 +48,13 @@ public class ModConfig {
         } else {
             INSTANCE = new ModConfig();
             INSTANCE.loadDefaultsFromJar();
+            INSTANCE.defaultsVersion = VOICE_DEFAULTS_VERSION;
+            save();
+        }
+
+        if (INSTANCE.defaultsVersion < VOICE_DEFAULTS_VERSION) {
+            INSTANCE.mergeDefaultTriggers();
+            INSTANCE.defaultsVersion = VOICE_DEFAULTS_VERSION;
             save();
         }
 
@@ -78,6 +89,65 @@ public class ModConfig {
         }
     }
 
+    private void mergeDefaultTriggers() {
+        ModConfig defaults = new ModConfig();
+        defaults.loadDefaultsFromJar();
+
+        if (voiceCommands == null) {
+            voiceCommands = new ArrayList<>();
+        }
+
+        for (VoiceEntry defaultEntry : defaults.voiceCommands) {
+            VoiceEntry existing = voiceCommands.stream()
+                    .filter(entry -> entry != null && (
+                            Objects.equals(entry.blocks, defaultEntry.blocks)
+                                    || entry.triggers != null && entry.triggers.stream()
+                                    .anyMatch(trigger -> trigger != null && defaultEntry.triggers.contains(trigger))))
+                    .findFirst()
+                    .orElse(null);
+
+            if (existing == null) {
+                voiceCommands.add(defaultEntry);
+                continue;
+            }
+
+            if (existing.triggers == null) {
+                existing.triggers = new ArrayList<>();
+            }
+
+            if (isOreEntry(defaultEntry) && existing.blocks != null) {
+                existing.blocks.removeAll(Set.of(
+                        "minecraft:coal_block",
+                        "minecraft:raw_iron_block",
+                        "minecraft:raw_copper_block",
+                        "minecraft:raw_gold_block",
+                        "minecraft:diamond_block",
+                        "minecraft:emerald_block",
+                        "minecraft:lapis_block",
+                        "minecraft:redstone_block",
+                        "minecraft:quartz_block"
+                ));
+            }
+
+            Set<String> triggers = new HashSet<>();
+            for (String trigger : existing.triggers) {
+                if (trigger != null) {
+                    triggers.add(trigger.toLowerCase(Locale.ROOT));
+                }
+            }
+            for (String trigger : defaultEntry.triggers) {
+                if (trigger != null && triggers.add(trigger.toLowerCase(Locale.ROOT))) {
+                    existing.triggers.add(trigger);
+                }
+            }
+        }
+    }
+
+    private boolean isOreEntry(VoiceEntry entry) {
+        return entry.blocks.stream().allMatch(block ->
+                block.endsWith("_ore") || block.equals("minecraft:ancient_debris"));
+    }
+
     public Map<String, List<String>> getCommandMap() {
         if (commandCache == null) buildCache();
         return commandCache;
@@ -88,7 +158,7 @@ public class ModConfig {
         if (voiceCommands != null) {
             for (VoiceEntry entry : voiceCommands) {
                 for (String trigger : entry.triggers) {
-                    commandCache.put(trigger.toLowerCase(), entry.blocks);
+                    commandCache.put(trigger.toLowerCase(Locale.ROOT), entry.blocks);
                 }
             }
         }

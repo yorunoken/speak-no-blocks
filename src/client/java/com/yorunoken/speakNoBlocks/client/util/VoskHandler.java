@@ -5,7 +5,7 @@ import com.google.gson.JsonParser;
 import com.yorunoken.speakNoBlocks.config.ModConfig;
 import com.yorunoken.speakNoBlocks.network.VoicePacketPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.vosk.LibVosk;
 import org.vosk.LogLevel;
 import org.vosk.Model;
@@ -15,14 +15,19 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.TargetDataLine;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 public class VoskHandler {
-    private Model model;
-    private Recognizer recognizer;
+    private Model englishModel;
+    private Model dutchModel;
+    private Recognizer englishRecognizer;
+    private Recognizer dutchRecognizer;
     private Thread listenerThread;
     private boolean isRunning = false;
     public static String status = "Stopped";
@@ -57,11 +62,19 @@ public class VoskHandler {
         try {
             LibVosk.setLogLevel(LogLevel.DEBUG);
 
-            String modelPath = MinecraftClient.getInstance().runDirectory.getAbsolutePath() + "/vosk-model";
-            System.out.println("loading vosk from: " + modelPath);
+            Path gameDirectory = Minecraft.getInstance().gameDirectory.toPath();
+            Path englishModelPath = gameDirectory.resolve("vosk-model-en");
+            Path dutchModelPath = gameDirectory.resolve("vosk-model-nl");
+            if (!Files.isDirectory(englishModelPath) || !Files.isDirectory(dutchModelPath)) {
+                status = "Error: Download English and Dutch models in Mod Menu settings";
+                return;
+            }
+            System.out.println("Loading English and Dutch Vosk models");
 
-            this.model = new Model(modelPath);
-            this.recognizer = new Recognizer(model, SAMPLE_RATE);
+            this.englishModel = new Model(englishModelPath.toString());
+            this.dutchModel = new Model(dutchModelPath.toString());
+            this.englishRecognizer = new Recognizer(englishModel, SAMPLE_RATE);
+            this.dutchRecognizer = new Recognizer(dutchModel, SAMPLE_RATE);
 
             AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
             DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
@@ -86,20 +99,29 @@ public class VoskHandler {
                 int bytesRead = microphone.read(b, 0, b.length);
 
                 if (bytesRead > 0) {
-                    String jsonStr = null;
+                    String englishJson = englishRecognizer.acceptWaveForm(b, bytesRead)
+                            ? englishRecognizer.getResult()
+                            : englishRecognizer.getPartialResult();
+                    String dutchJson = dutchRecognizer.acceptWaveForm(b, bytesRead)
+                            ? dutchRecognizer.getResult()
+                            : dutchRecognizer.getPartialResult();
 
-                    if (recognizer.acceptWaveForm(b, bytesRead)) {
-                        jsonStr = recognizer.getResult();
-                    } else {
-                        jsonStr = recognizer.getPartialResult();
+                    boolean matched = processVoiceCommand(englishJson);
+                    if (!matched) {
+                        matched = processVoiceCommand(dutchJson);
                     }
-                    processVoiceCommand(jsonStr);
+                    if (matched) {
+                        englishRecognizer.reset();
+                        dutchRecognizer.reset();
+                    }
                 }
             }
 
             microphone.close();
-            recognizer.close();
-            model.close();
+            englishRecognizer.close();
+            dutchRecognizer.close();
+            englishModel.close();
+            dutchModel.close();
             status = "Stopped";
         } catch(Exception e) {
             e.printStackTrace();
@@ -108,8 +130,8 @@ public class VoskHandler {
         }
     }
 
-    private void processVoiceCommand(String json) {
-        if (json == null || json.isEmpty()) return;
+    private boolean processVoiceCommand(String json) {
+        if (json == null || json.isEmpty()) return false;
 
         try {
             JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
@@ -119,12 +141,13 @@ public class VoskHandler {
             if (obj.has("text")) text = obj.get("text").getAsString();
             else if (obj.has("partial")) text = obj.get("partial").getAsString();
 
-            if (text.isEmpty()) return;
+            if (text.isEmpty()) return false;
 
             Map<String, List<String>> commands = ModConfig.get().getCommandMap();
 
+            String normalizedText = text.toLowerCase(Locale.ROOT);
             Optional<String> match = commands.keySet().stream()
-                    .filter(text::contains)
+                    .filter(normalizedText::contains)
                     .max(Comparator.comparingInt(String::length));
 
             if (match.isPresent()) {
@@ -134,11 +157,12 @@ public class VoskHandler {
                 System.out.println("Blocks to destroy: " + blocks);
 
                 ClientPlayNetworking.send(new VoicePacketPayload(blocks));
-                recognizer.reset();
+                return true;
             }
 
         } catch (Exception e) {
             e.printStackTrace();
         }
+        return false;
     }
 }

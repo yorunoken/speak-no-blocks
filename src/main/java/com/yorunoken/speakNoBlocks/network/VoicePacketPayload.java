@@ -1,21 +1,25 @@
 package com.yorunoken.speakNoBlocks.network;
 
 import com.yorunoken.speakNoBlocks.SpeakNoBlocks;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
-public record VoicePacketPayload(List<String> blockIds) implements CustomPayload {
-    public static final CustomPayload.Id<VoicePacketPayload> ID = new CustomPayload.Id<>(Identifier.of(SpeakNoBlocks.MOD_ID, "block_ids"));
+public record VoicePacketPayload(List<String> blockIds) implements CustomPacketPayload {
+    public static final Type<VoicePacketPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(SpeakNoBlocks.MOD_ID, "block_ids"));
 
-    public static final PacketCodec<RegistryByteBuf, VoicePacketPayload> CODEC = PacketCodec.tuple(PacketCodecs.STRING.collect(PacketCodecs.toList()), VoicePacketPayload::blockIds, VoicePacketPayload::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, VoicePacketPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+            VoicePacketPayload::blockIds,
+            VoicePacketPayload::new
+    );
 
     @Override
-    public Id<? extends CustomPayload> getId() {
-        return ID;
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 }
