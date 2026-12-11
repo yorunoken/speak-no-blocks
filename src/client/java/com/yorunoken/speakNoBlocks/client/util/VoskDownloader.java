@@ -1,6 +1,6 @@
 package com.yorunoken.speakNoBlocks.client.util;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.apache.commons.io.FileUtils;
 
 import java.io.*;
@@ -14,7 +14,12 @@ import java.util.zip.ZipInputStream;
 
 public class VoskDownloader {
 
-    private static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22.zip";
+    private static final String[] MODEL_URLS = {
+            "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+            "https://alphacephei.com/vosk/models/vosk-model-small-nl-0.22.zip"
+    };
+    private static final String[] MODEL_NAMES = {"English", "Dutch"};
+    private static final String[] MODEL_DIRECTORIES = {"vosk-model-en", "vosk-model-nl"};
 
     public static String status = "Ready";
     public static boolean isDownloading = false;
@@ -27,58 +32,59 @@ public class VoskDownloader {
 
         new Thread(() -> {
             try {
-                Path gameDir = MinecraftClient.getInstance().runDirectory.toPath();
-                Path finalDest = gameDir.resolve("vosk-model");
+                Path gameDir = Minecraft.getInstance().gameDirectory.toPath();
                 Path tempZip = gameDir.resolve("vosk_temp.zip");
                 Path tempExtractDir = gameDir.resolve("vosk_temp_extract");
 
-                status = "Cleaning up...";
-                deletePath(finalDest);
                 deletePath(tempZip);
                 deletePath(tempExtractDir);
 
-                status = "Starting Download...";
+                for (int i = 0; i < MODEL_URLS.length; i++) {
+                    Path finalDest = gameDir.resolve(MODEL_DIRECTORIES[i]);
+                    status = "Preparing " + MODEL_NAMES[i] + " model...";
+                    deletePath(finalDest);
 
-                URL url = URI.create(MODEL_URL).toURL();
-                URLConnection connection = url.openConnection();
-                long fileSize = connection.getContentLengthLong();
+                    URL url = URI.create(MODEL_URLS[i]).toURL();
+                    URLConnection connection = url.openConnection();
+                    long fileSize = connection.getContentLengthLong();
 
-                try (BufferedInputStream in = new BufferedInputStream(connection.getInputStream());
-                     FileOutputStream out = new FileOutputStream(tempZip.toFile())) {
+                    try (BufferedInputStream in = new BufferedInputStream(connection.getInputStream());
+                         FileOutputStream out = new FileOutputStream(tempZip.toFile())) {
 
-                    byte[] dataBuffer = new byte[8192]; // 8KB buffer
-                    int bytesRead;
-                    long totalRead = 0;
+                        byte[] dataBuffer = new byte[8192];
+                        int bytesRead;
+                        long totalRead = 0;
 
-                    while ((bytesRead = in.read(dataBuffer, 0, 1024)) != -1) {
-                        out.write(dataBuffer, 0, bytesRead);
-                        totalRead += bytesRead;
+                        while ((bytesRead = in.read(dataBuffer, 0, 1024)) != -1) {
+                            out.write(dataBuffer, 0, bytesRead);
+                            totalRead += bytesRead;
 
-                        if (fileSize > 0) {
-                            progress = (float) totalRead / fileSize;
-                            int percent = (int) (progress * 100);
-                            status = "Downloading: " + percent + "%";
+                            if (fileSize > 0) {
+                                progress = (i + (float) totalRead / fileSize) / MODEL_URLS.length;
+                                int percent = (int) (totalRead * 100 / fileSize);
+                                status = "Downloading " + MODEL_NAMES[i] + ": " + percent + "%";
+                            }
                         }
                     }
+
+                    status = "Unzipping " + MODEL_NAMES[i] + " model...";
+                    unzip(tempZip, tempExtractDir);
+
+                    Path modelRoot = findModelRoot(tempExtractDir);
+
+                    if (modelRoot == null) {
+                        throw new IOException("Downloaded " + MODEL_NAMES[i] + " model does not contain a valid model structure!");
+                    }
+
+                    status = "Installing " + MODEL_NAMES[i] + " model...";
+                    if (!Files.exists(finalDest.getParent())) Files.createDirectories(finalDest.getParent());
+                    Files.move(modelRoot, finalDest, StandardCopyOption.ATOMIC_MOVE);
+
+                    deletePath(tempZip);
+                    deletePath(tempExtractDir);
                 }
 
-                status = "Unzipping (this may take a moment)...";
-                unzip(tempZip, tempExtractDir);
-
-                Path modelRoot = findModelRoot(tempExtractDir);
-
-                if (modelRoot == null) {
-                    throw new IOException("Downloaded zip does not contain a valid model structure!");
-                }
-
-                status = "Installing...";
-                if (!Files.exists(finalDest.getParent())) Files.createDirectories(finalDest.getParent());
-                Files.move(modelRoot, finalDest, StandardCopyOption.ATOMIC_MOVE);
-
-                deletePath(tempZip);
-                deletePath(tempExtractDir);
-
-                status = "Done! Start the model";
+                status = "Done! Start voice recognition";
                 isDownloading = false;
                 progress = 1.0f;
                 onComplete.run();
