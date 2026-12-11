@@ -39,7 +39,7 @@ public class SpeakNoBlocks implements ModInitializer {
                     targetBlocks.add(BuiltInRegistries.BLOCK.getValue(Identifier.tryParse(blockId)));
                 }
 
-                new BlockHandler(server, targetBlocks).breakBlocks();
+                new BlockHandler(server, context.player(), targetBlocks).breakBlocks();
             });
         }));
     }

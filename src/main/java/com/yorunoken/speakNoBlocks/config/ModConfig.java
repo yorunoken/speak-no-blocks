@@ -11,6 +11,8 @@ import java.util.*;
 
 public class ModConfig {
     public int radius = 16;
+    public boolean affectAllPlayers = true;
+    public boolean clearInventory = true;
 
     public List<VoiceEntry> voiceCommands = new ArrayList<>();
 

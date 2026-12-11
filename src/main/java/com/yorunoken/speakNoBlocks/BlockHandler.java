@@ -19,36 +19,44 @@ import java.util.Set;
 
 public class BlockHandler {
     private final MinecraftServer server;
+    private final ServerPlayer sourcePlayer;
     private final Set<Block> targetBlocks;
 
-    public BlockHandler(MinecraftServer server, Set<Block> targetBlocks) {
+    public BlockHandler(MinecraftServer server, ServerPlayer sourcePlayer, Set<Block> targetBlocks) {
         this.server = server;
+        this.sourcePlayer = sourcePlayer;
         this.targetBlocks = targetBlocks;
     }
 
     public void breakBlocks() {
-        Set<Item> targetItems = getTargetItems();
+        ModConfig config = ModConfig.get();
+        Set<ServerPlayer> affectedPlayers = config.affectAllPlayers
+                ? new HashSet<>(server.getPlayerList().getPlayers())
+                : Set.of(sourcePlayer);
 
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            Inventory inventory = player.getInventory();
-            for (int slot = 0; slot < inventory.getNonEquipmentItems().size(); slot++) {
-                if (targetItems.contains(inventory.getNonEquipmentItems().get(slot).getItem())) {
-                    inventory.setItem(slot, ItemStack.EMPTY);
+        if (config.clearInventory) {
+            Set<Item> targetItems = getTargetItems();
+            for (ServerPlayer player : affectedPlayers) {
+                Inventory inventory = player.getInventory();
+                for (int slot = 0; slot < inventory.getNonEquipmentItems().size(); slot++) {
+                    if (targetItems.contains(inventory.getNonEquipmentItems().get(slot).getItem())) {
+                        inventory.setItem(slot, ItemStack.EMPTY);
+                    }
                 }
-            }
 
-            if (targetItems.contains(player.getOffhandItem().getItem())) {
-                player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+                if (targetItems.contains(player.getOffhandItem().getItem())) {
+                    player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+                }
             }
         }
 
-        int r = ModConfig.get().radius;
+        int r = config.radius;
 
         // hard-coded limits of Minecraft
         int minY = -64;
         int maxY = 319;
 
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : affectedPlayers) {
             ServerLevel world = (ServerLevel) player.level();
             BlockPos playerPos = player.blockPosition();
 

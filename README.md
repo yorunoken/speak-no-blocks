@@ -49,8 +49,9 @@ The config file is located at `config/speak-no-blocks.jsonc`.
 
 ```
 
-`radius` is used to determine how far away blocks will break from players.
-`voiceCommands` is used to determine what blocks will break when players say what word.
+`radius` sets the block-search distance around affected players. `voiceCommands` maps spoken words to blocks.
+
+Use the Speak No Blocks settings in Mod Menu to change the block radius, whether a voice command affects all players or only the speaker, and whether matching inventory items are cleared. When “Affect all players” is off, only the player who spoke is affected. On an e4mc world, configure these settings on the host.
 
 ## Usage
 
