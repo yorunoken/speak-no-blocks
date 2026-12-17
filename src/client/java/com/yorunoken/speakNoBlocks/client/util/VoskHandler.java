@@ -2,27 +2,25 @@ package com.yorunoken.speakNoBlocks.client.util;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.sun.jna.Pointer;
 import com.yorunoken.speakNoBlocks.config.ModConfig;
 import com.yorunoken.speakNoBlocks.network.VoicePacketPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
-import org.vosk.LibVosk;
-import org.vosk.LogLevel;
-import org.vosk.Model;
-import org.vosk.Recognizer;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.TargetDataLine;
+import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 public class VoskHandler {
-    private Model model;
-    private Recognizer recognizer;
+    private Pointer model;
+    private Pointer recognizer;
     private Thread listenerThread;
     private boolean isRunning = false;
     public static String status = "Stopped";
@@ -55,13 +53,17 @@ public class VoskHandler {
 
     private void runRecognitionLoop() {
         try {
-            LibVosk.setLogLevel(LogLevel.DEBUG);
+            VoskNative vosk = VoskNative.INSTANCE;
+            vosk.vosk_set_log_level(VoskNative.LOG_LEVEL_DEBUG);
 
             String modelPath = MinecraftClient.getInstance().runDirectory.getAbsolutePath() + "/vosk-model";
             System.out.println("loading vosk from: " + modelPath);
 
-            this.model = new Model(modelPath);
-            this.recognizer = new Recognizer(model, SAMPLE_RATE);
+            this.model = vosk.vosk_model_new(modelPath);
+            if (model == null) throw new IOException("Failed to create a model");
+
+            this.recognizer = vosk.vosk_recognizer_new(model, SAMPLE_RATE);
+            if (recognizer == null) throw new IOException("Failed to create a recognizer");
 
             AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
             DataLine.Info info = new DataLine.Info(TargetDataLine.class, format);
@@ -88,18 +90,18 @@ public class VoskHandler {
                 if (bytesRead > 0) {
                     String jsonStr = null;
 
-                    if (recognizer.acceptWaveForm(b, bytesRead)) {
-                        jsonStr = recognizer.getResult();
+                    if (vosk.vosk_recognizer_accept_waveform(recognizer, b, bytesRead)) {
+                        jsonStr = vosk.vosk_recognizer_result(recognizer);
                     } else {
-                        jsonStr = recognizer.getPartialResult();
+                        jsonStr = vosk.vosk_recognizer_partial_result(recognizer);
                     }
                     processVoiceCommand(jsonStr);
                 }
             }
 
             microphone.close();
-            recognizer.close();
-            model.close();
+            vosk.vosk_recognizer_free(recognizer);
+            vosk.vosk_model_free(model);
             status = "Stopped";
         } catch(Exception e) {
             e.printStackTrace();
@@ -134,7 +136,7 @@ public class VoskHandler {
                 System.out.println("Blocks to destroy: " + blocks);
 
                 ClientPlayNetworking.send(new VoicePacketPayload(blocks));
-                recognizer.reset();
+                VoskNative.INSTANCE.vosk_recognizer_reset(recognizer);
             }
 
         } catch (Exception e) {
